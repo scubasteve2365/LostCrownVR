@@ -28,8 +28,8 @@
 #include "MinHook.h"
 #include "../xr/LcXR.h"
 
-#define MOD_VERSION "1.0"
-#define MOD_BUILD 10
+#define MOD_VERSION "1.0.1"
+#define MOD_BUILD 13
 
 // ---------------------------------------------------------------- log
 static std::wstring g_gameDir;
@@ -75,6 +75,9 @@ struct Settings {
     // edges, for foreground in front of the stage (Cuphead VR's case). In the prologue, at the stage edges the right eye
     // saw 46 px of 3888 more on the left and the left eye more on the right: background, behind the plane.
     float edgeDepth = 2.0f;
+    int labStartVr = 1;         // lab: [Lab] StartVR=0 starts flat (VR waits for the command "vr 1")
+    int mapFix = 1;             // build 12: map picture in VR (0 Off, 1 On; lab 2 map camera, 3 HUD mask), menu PICTURE tab
+    int flipUiVideos = 0;       // probe1 (2026-11-29): test for upside-down hand-drawn cutscenes, off by default (menu PICTURE tab)
 };
 static const Settings kDefaults;
 static Settings g_set;
@@ -100,6 +103,7 @@ static void LoadSettings() {
     g_set.menuHeight = IniF(L"Menu", L"Height", kDefaults.menuHeight);
     g_set.menuDistance = IniF(L"Menu", L"Distance", kDefaults.menuDistance);
     g_set.labCommands = (int)IniF(L"Lab", L"Commands", 0);
+    g_set.labStartVr = (int)IniF(L"Lab", L"StartVR", 1);
     g_set.planeSource = (int)IniF(L"Stage", L"CutscenePlane", 1);
     g_set.cutsceneDepth = IniF(L"Stage", L"CutsceneDepth", 1.0f);
     g_set.smoothSec = IniF(L"Stage", L"PlaneSmoothing", 0.25f);
@@ -107,6 +111,8 @@ static void LoadSettings() {
     g_set.edgeFade = 0;  // the fade is no longer a setting
     g_set.edgeMask = (int)IniF(L"Stage", L"EdgeMask", 1);
     g_set.edgeDepth = IniF(L"Stage", L"EdgeDepth", 2.0f);
+    g_set.flipUiVideos = (int)IniF(L"VR", L"FlipUIVideos", 0);
+    g_set.mapFix = (int)IniF(L"VR", L"MapFix", 1);
 }
 static void SaveSettings() {
     IniW(L"Stage", L"Width", g_set.stageWidth); IniW(L"Stage", L"Distance", g_set.stageDistance); IniW(L"Stage", L"Depth", g_set.depth);
@@ -114,6 +120,8 @@ static void SaveSettings() {
     IniW(L"Menu", L"Size", g_set.menuSize); IniW(L"Menu", L"Height", g_set.menuHeight); IniW(L"Menu", L"Distance", g_set.menuDistance);
     IniW(L"Stage", L"CutscenePlane", (float)g_set.planeSource); IniW(L"Stage", L"CutsceneDepth", g_set.cutsceneDepth); IniW(L"Stage", L"PlaneSmoothing", g_set.smoothSec);
     IniW(L"Stage", L"EdgeMask", (float)g_set.edgeMask); IniW(L"Stage", L"EdgeDepth", g_set.edgeDepth);
+    IniW(L"VR", L"FlipUIVideos", (float)g_set.flipUiVideos);
+    IniW(L"VR", L"MapFix", (float)g_set.mapFix);
 }
 
 // ---------------------------------------------------------------- il2cpp
@@ -477,7 +485,7 @@ static void Cap(double periodSec) {
 // volumes from level loads are caught there.
 static const char* kOff[] = {"AlkawaBloom", "Bloom", "AlkawaVignette", "Vignette", "AlkawaChromaticAberration", "ChromaticAberration",
                              "DepthOfField", "MotionBlur", "FilmGrain", "ScreenSpaceAmbientOcclusion", "AlkawaSSAO"};
-static std::set<Il2CppObject*> g_offComps;
+static std::set<Il2CppObject*> g_offComps, g_miniMapSeen;
 static uint32_t g_effectsOff = 0;
 static void EffectsOff() {
     double t0 = Now();
@@ -492,6 +500,9 @@ static void EffectsOff() {
         for (int k = 0; k < n; k++) {
             Il2CppObject* c = (Il2CppObject*)items->data[k]; if (!c) continue;
             const char* cn = ClassName(c);
+            if (!strcmp(cn, "AlkawaMiniMap") && !g_miniMapSeen.count(c) && g_miniMapSeen.size() < 20) {  // probe1: log only
+                g_miniMapSeen.insert(c); Log("EFFECTS AlkawaMiniMap seen in volume '%s', active %d (log only, left as it is)", Name(v).c_str(), (int)Fld<bool>(c, oCompActive));
+            }
             for (const char* off : kOff) if (!strcmp(cn, off) && Fld<bool>(c, oCompActive)) {
                 Fld<bool>(c, oCompActive) = false; g_effectsOff++;
                 if (!g_offComps.count(c)) { g_offComps.insert(c); if (g_offComps.size() <= 40) Log("EFFECTS %s off in volume '%s' (VR-unfriendly)", cn, Name(v).c_str()); }
@@ -544,6 +555,9 @@ static void MoveCanvases() {
     }
     double ms = (Now() - t0) * 1000; if (ms > g_scanMax) g_scanMax = ms;
 }
+
+#include "Probe.inc"
+#include "MapFix.inc"
 
 // ---------------------------------------------------------------- periodic log block (every 5 s)
 static double g_statT0 = -1; static float g_statGame0 = 0; static int g_statFrames0 = 0;
@@ -645,6 +659,18 @@ static void PollCommands() {
         else if (c == "camstate") Log("CAMSTATE cutscene %d, active camera '%s', convergence %.2f (gameplay %.2f), game camera '%s'", (int)g_inCutscene, (g_lastVcam && Alive(g_lastVcam)) ? Name(g_lastVcam).c_str() : "none", g_smoothDist, g_gameplayDist, Name(g_gameCam).c_str());
         else if (c == "menu") menu::SetOpen(!menu::g_open, "lab");
         else if (c == "xrsnap") { static int k = 0; char pth[MAX_PATH]; sprintf_s(pth, "%lsLostCrownVR\\snaps\\xr%d", g_gameDir.c_str(), ++k); lcxr::SnapComposed(pth); Log("XRSNAP xr%d, edge trim %.4f of the width each side", k, g_edgeTrim); }
+        else if (c == "openmap") {  // lab: open the map through the game's own shortcut path (the prologue save has no map yet)
+            static MethodInfo* mOpen = probe::kUiMgr ? FindMethod(probe::kUiMgr, "TryOpenMiniMapMenuViaShortCut", 1) : nullptr;
+            Il2CppObject* ui = probe::UiManager();
+            uint64_t noContext = 0;
+            bool ok = mOpen && ui && P<bool (*)(Il2CppObject*, void*, MethodInfo*)>(mOpen)(ui, &noContext, mOpen);
+            Log("CMD openmap: %s", !mOpen ? "method not found" : !ui ? "no UIManager" : ok ? "map menu opened" : "the game refused");
+        }
+        else if (c == "rtdump") { std::string lbl; ls >> lbl; if (lbl.empty()) lbl = "rt"; rtdump::Request(lbl.c_str()); }
+        else if (c == "uilist") rtdump::UiList();
+        else if (c == "mapscan") probe::Map();
+        else if (c == "mapfix") { ls >> g_set.mapFix; Log("CMD map fix %d", g_set.mapFix); }
+        else if (c == "flipvideo") { ls >> g_set.flipUiVideos; Log("CMD flip UI videos %d", g_set.flipUiVideos); }
         else if (c == "key") { int vk; ls >> std::hex >> vk; menu::g_labKey = vk; menu::g_labKeyUntil = Now() + 0.15; }
         else Log("CMD unknown");
     }
@@ -886,6 +912,8 @@ static void FrameStart(int frame) {
     if (g_set.labCommands && (g_framesSeen % 15) == 0) PollCommands();
     menu::Update(now);
     Periodic();
+    if (g_vrStarted) probe::Tick(g_framesSeen);
+    if (g_vrStarted && g_vrOn && lcxr::GetState() == lcxr::Running) mapfix::Tick();
     // VR starts once the game has drawn for a few seconds (title screen), so the window and its size are settled.
     if (!g_vrStarted && g_vrOn && g_gameCam) { if (g_vrAskedAt < 0) g_vrAskedAt = now; else if (now - g_vrAskedAt > 3) StartVr(); }
     lcxr::Views v; lcxr::GetViews(&v);
@@ -944,6 +972,7 @@ static void hkRender(Il2CppObject* self, void* ctx, Il2CppObject* cams, MethodIn
         if (g_eyeCam[0]) CopyGameCamera(game);
     }
     bool running = g_vrOn && lcxr::GetState() == lcxr::Running && lcxr::EyeWidth() > 0;
+    if (g_vrStarted) probe::Cameras(items, n, game, running && gameIdx >= 0 && !g_flatToo, UiCamera());
     if (running && game && !g_eyeCam[0]) { MakeEyes(game); MakeHud(); MoveCanvases(); EffectsOff(); }
     if (g_eyeCam[0] && (!Alive(g_eyeRT[0]) || !Alive(g_eyeRT[1]) || !Alive(g_eyeCam[0]) || !Alive(g_eyeCam[1]))) {
         Log("EYES eye cameras or textures were destroyed by the game: made again");
@@ -1178,6 +1207,7 @@ static void Setup() {
     mRender = Need(kPipe, "UniversalRenderPipeline", "Render", 2, "UnityEngine.Rendering.ScriptableRenderContext,System.Collections.Generic.List<UnityEngine.Camera>");
     Log("HOOKMAP %d required item(s) not found", g_missing);
     if (g_missing || !g_issue || !mRender) { g_vrOn = false; Log("VR stays off: names missing (the game may have been updated)"); return; }
+    probe::Setup();
     if (!Hook(mRender, (void*)&hkRender, (void**)&oRender, "UniversalRenderPipeline.Render(List<Camera>)")) { g_vrOn = false; return; }
     Hook(Need(kPipe, "UniversalRenderPipeline", "RenderCameraStack", 2), (void*)&hkStack, (void**)&oStack, "UniversalRenderPipeline.RenderCameraStack");
     HookWebRequests();
@@ -1246,8 +1276,10 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH);
         g_gameDir = p; g_gameDir = g_gameDir.substr(0, g_gameDir.find_last_of(L"\\/") + 1);
         g_log = _wfopen((g_gameDir + L"LostCrownVR.log").c_str(), L"w");
-        LoadSettings(); SaveSettings();
+        LoadSettings(); SaveSettings(); if (g_set.labCommands && !g_set.labStartVr) g_vrOn = false;
         Log("LostCrownVR %s (build %d), built " __DATE__ " " __TIME__, MOD_VERSION, MOD_BUILD);
+        Log("SETTINGS flip UI videos %s (probe1 test)", g_set.flipUiVideos ? "ON" : "off");
+        Log("SETTINGS map fix %d (0 off, 1 on; lab 2 map camera, 3 HUD mask)", g_set.mapFix);
         Log("SETTINGS cutscene plane %d, cutscene depth %.2f, plane smoothing %.2f s", g_set.planeSource, g_set.cutsceneDepth, g_set.smoothSec);
         Log("SETTINGS stage %.2f m wide at %.2f m, depth %.2f, resolution %.2f, picture %d, eye span last run %.3f, menu %.2f / %+.2f m / %.2f m, lab commands %s",
             g_set.stageWidth, g_set.stageDistance, g_set.depth, g_set.resolution, g_set.picture, g_set.tanSpan, g_set.menuSize, g_set.menuHeight, g_set.menuDistance,

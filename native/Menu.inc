@@ -44,7 +44,7 @@ static bool ReadPad(uint16_t& b, int16_t& lx, int16_t& ly) {
 static void Build() {
     g_tabs = {
         {"STAGE", {{"Stage distance", Value}, {"Stage size", Value}, {"Depth", Value}, {"Pop-out", Value}, {"Edge match", Value}, {"Recenter", Button}}},
-        {"PICTURE", {{"Resolution", Value}, {"Sharpen", Value}, {"Picture", Value}, {"Surround", Value}}},
+        {"PICTURE", {{"Resolution", Value}, {"Sharpen", Value}, {"Picture", Value}, {"Surround", Value}, {"Map fix", Value}}},
         {"MENU", {{"Menu size", Value}, {"Menu height", Value}, {"Menu distance", Value}, {"Reset to defaults", Button}, {"Close", Button}}},
     };
 }
@@ -71,6 +71,8 @@ static void ValueText(const std::string& l, char* out, size_t n) {
         if (g_set.picture == 0 && lcxr::LayerInUse() >= 0) sprintf_s(out, n, "Auto (%s)", lcxr::LayerInUse() == 1 ? "Steady" : "Floating Panel");
         else strcpy_s(out, n, PictureName(g_set.picture));
     }
+    else if (l == "Flip UI videos") strcpy_s(out, n, g_set.flipUiVideos ? "On" : "Off");
+    else if (l == "Map fix") strcpy_s(out, n, g_set.mapFix == 1 ? "On" : g_set.mapFix ? "Lab test" : "Off");
     else if (l == "Menu size") sprintf_s(out, n, "%d%%", (int)lroundf(g_set.menuSize * 100));
     else if (l == "Menu height") sprintf_s(out, n, "%+.2f m", g_set.menuHeight);
     else if (l == "Menu distance") sprintf_s(out, n, "%.2f m", g_set.menuDistance);
@@ -95,6 +97,8 @@ static void Tip(const std::string& l, char* out, size_t n) {
     else if (l == "Sharpen") strcpy_s(out, n, "Crisper edges. Too high looks harsh. 0% turns it off.");
     else if (l == "Picture") sprintf_s(out, n, "Auto picks for your headset software: Steady on Virtual Desktop, Floating Panel on everything else. Steady draws the stage into each eye's view and stays still. Floating Panel can look a little sharper, but Virtual Desktop squashes and shears it when you turn your head.%s%s%s",
                   lcxr::RuntimeName()[0] ? " Detected: " : "", lcxr::RuntimeName(), lcxr::RuntimeName()[0] ? "." : "");
+    else if (l == "Flip UI videos") strcpy_s(out, n, "A test for hand-drawn cutscenes that show upside down. On turns those cutscene pictures the other way up. Off is the normal picture. It does nothing outside those cutscenes.");
+    else if (l == "Map fix") strcpy_s(out, n, "Shows the map screen in VR. On is the fix. Off is how 1.0 worked, where the map stayed blank.");
     else if (l == "Menu size") strcpy_s(out, n, "Makes this menu bigger or smaller. The stage does not change.");
     else if (l == "Menu height") strcpy_s(out, n, "Moves this menu up or down from eye height. 0 is eye height.");
     else if (l == "Menu distance") strcpy_s(out, n, "How far this menu floats in front of you. The stage does not move.");
@@ -106,8 +110,8 @@ static void Tip(const std::string& l, char* out, size_t n) {
 static float Clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static bool SetF(float& f, float v, float lo, float hi) { v = Clamp(roundf(v * 100) / 100, lo, hi); if (fabsf(v - f) < 0.0001f) return false; f = v; return true; }
 static void LogSettings(const char* why) {
-    Log("MENU %s: stage %.2f m wide at %.2f m, depth %.2f, pop-out %.2f, edge match %d, resolution %.2f, sharpen %.2f, picture %d, surround %d, menu %.2f / %+.2f m / %.2f m",
-        why, g_set.stageWidth, g_set.stageDistance, g_set.depth, g_set.popOut, g_set.edgeMask, g_set.resolution, g_set.sharpen, g_set.picture, g_set.surround, g_set.menuSize, g_set.menuHeight, g_set.menuDistance);
+    Log("MENU %s: stage %.2f m wide at %.2f m, depth %.2f, pop-out %.2f, edge match %d, resolution %.2f, sharpen %.2f, picture %d, surround %d, flip UI videos %d, map fix %d, menu %.2f / %+.2f m / %.2f m",
+        why, g_set.stageWidth, g_set.stageDistance, g_set.depth, g_set.popOut, g_set.edgeMask, g_set.resolution, g_set.sharpen, g_set.picture, g_set.surround, g_set.flipUiVideos, g_set.mapFix, g_set.menuSize, g_set.menuHeight, g_set.menuDistance);
 }
 static bool Change(const std::string& l, int d) {
     bool c = false;
@@ -120,6 +124,8 @@ static bool Change(const std::string& l, int d) {
     else if (l == "Pop-out") c = SetF(g_set.popOut, g_set.popOut + d * 0.05f, 0.f, 1.5f);
     else if (l == "Sharpen") { c = SetF(g_set.sharpen, g_set.sharpen + d * 0.1f, 0.f, 1.f); lcxr::SetSharpen(g_set.sharpen); }
     else if (l == "Picture") { g_set.picture = (g_set.picture + 3 + d) % 3; lcxr::SetPicture(g_set.picture); c = true; }
+    else if (l == "Flip UI videos") { g_set.flipUiVideos = !g_set.flipUiVideos; c = true; }
+    else if (l == "Map fix") { g_set.mapFix = g_set.mapFix == 1 ? 0 : 1; /* 2 and 3 are lab only */ c = true; }
     else if (l == "Menu size") c = SetF(g_set.menuSize, g_set.menuSize + d * 0.05f, 0.6f, 1.4f);
     else if (l == "Menu height") c = SetF(g_set.menuHeight, g_set.menuHeight + d * 0.05f, -0.6f, 0.6f);
     else if (l == "Menu distance") c = SetF(g_set.menuDistance, g_set.menuDistance + d * 0.05f, 0.3f, 2.f);

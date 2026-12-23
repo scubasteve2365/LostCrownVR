@@ -31,6 +31,7 @@ Picture
 - Sharpen: crisper edges. 0% turns it off. Default 100%.
 - Picture: Auto picks for your headset software: Steady on Virtual Desktop, Floating Panel on everything else. Steady draws the stage into each eye's view; Floating Panel can look a little sharper.
 - Surround: what you see around the stage. Black, Green (for Virtual Desktop's chroma-key passthrough) or Transparent (your room, where the headset software offers it).
+- Map fix: shows the map screen in VR. On by default. Off is how 1.0 worked, where the map stayed blank.
 Menu
 - Menu size, Menu height, Menu distance, Reset to defaults, Close.
 
@@ -62,5 +63,5 @@ SteamVR on the author's PC (Pimax Dream Air), NVIDIA graphics. Meta Quest 3 thro
 
 Support: https://buymeacoffee.com/scubasteve2365
 
-Version 1.0. Credits and licences are in THIRD-PARTY-NOTICES.txt. MIT licensed, by scubasteve2365.
+Version 1.0.1. Credits and licences are in THIRD-PARTY-NOTICES.txt. MIT licensed, by scubasteve2365.
 This is a fan mod, not made or approved by Ubisoft.

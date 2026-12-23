@@ -56,6 +56,7 @@ Hold both sticks in for half a second to open the menu in the headset, or press 
 | Sharpen | Crisper edges. 0% turns it off. Default 100% |
 | Picture | Auto picks Steady on Virtual Desktop and Floating Panel on everything else. Steady draws the stage into each eye's view and holds still under Virtual Desktop. Floating Panel can look a little sharper, but Virtual Desktop squashes and shears it when you turn your head |
 | Surround | What you see around the stage. Black is the original look. Green fills it with pure green for Virtual Desktop's chroma-key passthrough, so your room shows around the game. Transparent asks your headset software to show your room itself, where it offers that, otherwise black |
+| Map fix | Shows the map screen in VR. On by default. Off is how 1.0 worked, where the map stayed blank |
 
 ### Menu
 
