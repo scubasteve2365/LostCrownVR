@@ -53,6 +53,7 @@ void QueueFrame(void* texL, void* texR, void* texHud, const Views& used, uint32_
 void* RenderEventFunc();
 void Shutdown();
 void SetHud(bool on);  // lab: HUD panel on or off
+void SetHudOpaque(bool on);  // story video shown: the HUD covers the stage fully
 void SetHudQuad(bool on);  // lab: Panel picture puts the HUD on its own quad layer (build 1) instead of into the eye images
 void SetEdgeFade(float share);  // lab: both eyes fade to black over this share of the stage width at each side edge, 0 off
 void SetEdgeTrim(const float trim[4]);  // share of the stage width blacked out: left eye's left, left eye's right, right eye's left, right eye's right edge

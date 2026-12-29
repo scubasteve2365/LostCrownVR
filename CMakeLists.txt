@@ -19,7 +19,7 @@ add_library(LostCrownVRNative SHARED native/LostCrownVRNative.cpp xr/LcXR.cpp xr
     ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp)
 target_include_directories(LostCrownVRNative PRIVATE ${IMGUI_DIR} ${IMGUI_DIR}/backends ${OPENXR_DIR}/include)
 target_compile_definitions(LostCrownVRNative PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(LostCrownVRNative PRIVATE minhook d3d11 dxgi winmm)
+target_link_libraries(LostCrownVRNative PRIVATE minhook d3d11 dxgi winmm hid cfgmgr32)
 set_target_properties(LostCrownVRNative PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE "${OUT}")
 target_compile_options(LostCrownVRNative PRIVATE /Zi)
 target_link_options(LostCrownVRNative PRIVATE /DEBUG /OPT:REF /OPT:ICF /MAP)

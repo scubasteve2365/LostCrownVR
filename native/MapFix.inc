@@ -62,7 +62,7 @@ static void MapCamOff() {
     P<void (*)(Il2CppObject*, Color, MethodInfo*)>(mCamSetBg)(g_hudCam, Color{0, 0, 0, 0}, mCamSetBg);
 }
 
-// Mode 1 (the fix, 2026-12-23 RigB evidence): the map's rooms and icons are scene objects under the 'UIManager' canvas
+// Mode 1 (the fix, 2026-12-23 lab evidence): the map's rooms and icons are scene objects under the 'UIManager' canvas
 // that the game's MiniMapCanvasCamera films into MiniMapRT, at the canvas's Screen Space Overlay place (centre at
 // half the screen size, z 0). The mod's HUD camera sits 100000 units lower, so a canvas it draws moves there too and
 // MiniMapRT stays empty (dumped: all zero in VR, the map in flat). While the map is open the HUD camera goes to the

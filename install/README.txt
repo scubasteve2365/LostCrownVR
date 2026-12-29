@@ -6,7 +6,8 @@ This mod is free. If you enjoy it, you can buy me a coffee: https://buymeacoffee
 You need
 - The game on Steam, with your Ubisoft account signed in (the game needs it).
 - A PC VR headset with an OpenXR runtime. Tested: SteamVR on a Pimax Dream Air (set SteamVR as your OpenXR runtime in SteamVR's settings).
-- A gamepad (Xbox type).
+- A gamepad: an Xbox type pad, or a PS5 DualSense.
+- PS5 DualSense: support added, but not tested with a real controller. If the mod menu doesn't open, press Insert on the keyboard, and please open an issue with your mod log (LostCrownVR.log in the game folder) and whether you use USB or Bluetooth.
 
 Install
 1. Unzip this folder anywhere.
@@ -19,7 +20,7 @@ Play
 3. Load a save. A stage floats in front of you, with the game's HUD on it.
 
 Settings
-Hold both sticks in for half a second to open the VR settings menu, or press Insert on the keyboard. The game pauses and gets no input while it is open. LB and RB (Page Up and Page Down) switch between the Stage, Picture and Menu tabs. Up and down choose a setting, left and right change it, A (Enter) selects, B (Esc) closes. Every row explains itself at the bottom of the menu.
+Hold both sticks in for half a second to open the VR settings menu, or press Insert on the keyboard. The game pauses and gets no input while it is open. LB and RB (Page Up and Page Down) switch between the Stage, Picture and Menu tabs. Up and down choose a setting, left and right change it, A (Enter) selects, B (Esc) closes. On a DualSense that is L1 and R1, Cross and Circle. Every row explains itself at the bottom of the menu.
 Stage
 - Stage distance and Stage size: where the stage floats and how big it is.
 - Depth: how strong the 3D is. Higher makes the world feel deeper and smaller. If far backgrounds strain your eyes, lower it or raise Pop-out.
@@ -63,5 +64,5 @@ SteamVR on the author's PC (Pimax Dream Air), NVIDIA graphics. Meta Quest 3 thro
 
 Support: https://buymeacoffee.com/scubasteve2365
 
-Version 1.0.1. Credits and licences are in THIRD-PARTY-NOTICES.txt. MIT licensed, by scubasteve2365.
+Version 1.0.2. Credits and licences are in THIRD-PARTY-NOTICES.txt. MIT licensed, by scubasteve2365.
 This is a fan mod, not made or approved by Ubisoft.

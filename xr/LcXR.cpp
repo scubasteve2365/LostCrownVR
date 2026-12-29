@@ -116,12 +116,12 @@ static PFN_xrDestroySession p_destroySession; static PFN_xrDestroyInstance p_des
 // ------------------------------------------------------------------------------------------------ D3D11 (XR side)
 static ID3D11Device* g_dev; static ID3D11DeviceContext* g_ctx;
 static ID3D11VertexShader* g_vs; static ID3D11PixelShader* g_ps; static ID3D11Buffer* g_cb;
-static ID3D11SamplerState* g_linear; static ID3D11RasterizerState* g_noCull; static ID3D11BlendState* g_alphaBlend; static ID3D11BlendState* g_premulBlend;
+static ID3D11SamplerState* g_linear; static ID3D11RasterizerState* g_noCull; static ID3D11BlendState* g_alphaBlend; static ID3D11BlendState* g_premulBlend; static ID3D11BlendState* g_opaqueBlend;
 struct Swap { XrSwapchain handle = XR_NULL_HANDLE; std::vector<XrSwapchainImageD3D11KHR> images; std::vector<ID3D11RenderTargetView*> rtv; int w = 0, h = 0; };
 static Swap g_proj[2], g_quad[2], g_menuSwap, g_hudSwap;
 static std::mutex g_composedMx; static std::string g_composedPath;
 void SnapComposed(const char* path) { std::lock_guard<std::mutex> lk(g_composedMx); g_composedPath = path; }
-static std::atomic<bool> g_hudOn{true};
+static std::atomic<bool> g_hudOn{true}; static std::atomic<bool> g_hudOpaque{false};
 static std::atomic<bool> g_hudQuad{false};
 
 // Ring of shared eye pairs. Key 0: free for the game side to write. Key 1: written, owned by the XR side.
@@ -203,6 +203,9 @@ static bool CreateStagePass() {
     g_dev->CreateBlendState(&bd, &g_alphaBlend);
     rt.SrcBlend = D3D11_BLEND_ONE;  // the HUD texture holds premultiplied colour (UI drawn over a transparent clear)
     g_dev->CreateBlendState(&bd, &g_premulBlend);
+    // Story video shown (build 15): the HUD's colour replaces the stage's (no see-through), the stage's alpha is kept.
+    rt.SrcBlend = D3D11_BLEND_ONE; rt.DestBlend = D3D11_BLEND_ZERO; rt.SrcBlendAlpha = D3D11_BLEND_ZERO; rt.DestBlendAlpha = D3D11_BLEND_ONE;
+    g_dev->CreateBlendState(&bd, &g_opaqueBlend);
     return g_vs && g_ps && g_cb && g_linear && g_noCull;
 }
 
@@ -699,7 +702,7 @@ static bool DrawSteady(int e, const XrView& view, XrCompositionLayerProjectionVi
     float corners[16];
     if (g_shown) { StageCorners(view.pose, view.fov, corners); DrawRect(EyeSrv(e), corners, true, e); }
     if (g_shown && g_shown->hasHud && g_hudOn) {  // the HUD lies exactly over the stage
-        g_ctx->OMSetBlendState(g_premulBlend, nullptr, 0xffffffff);
+        g_ctx->OMSetBlendState(g_hudOpaque ? g_opaqueBlend : g_premulBlend, nullptr, 0xffffffff);
         DrawRect(g_shown->hudSrv, corners, true);
         g_ctx->OMSetBlendState(nullptr, nullptr, 0xffffffff);
     }
@@ -742,7 +745,7 @@ static bool CopyPanel(int e, XrCompositionLayerQuad& q) {
     // a Pimax headset (SteamVR sorts quad layers by depth; two at one depth fight). g_hudQuad = true brings the quad back.
     if (!g_hudQuad && g_shown->hasHud && g_hudOn) {
         g_ctx->OMSetRenderTargets(1, &s.rtv[idx], nullptr);
-        g_ctx->OMSetBlendState(g_premulBlend, nullptr, 0xffffffff);
+        g_ctx->OMSetBlendState(g_hudOpaque ? g_opaqueBlend : g_premulBlend, nullptr, 0xffffffff);
         const float full[16] = {-1, 1, 0.5f, 1, 1, 1, 0.5f, 1, -1, -1, 0.5f, 1, 1, -1, 0.5f, 1};
         DrawRect(g_shown->hudSrv, full, true);
         g_ctx->OMSetBlendState(nullptr, nullptr, 0xffffffff);
@@ -814,7 +817,8 @@ static bool HudQuad(XrCompositionLayerQuad& q) {
     q.size = {g_stageSize[0], g_stageSize[1]};
     return true;
 }
-void SetHud(bool on) { g_hudOn = on; }
+void SetHud(bool on) { g_hudOn = on; }
+void SetHudOpaque(bool on) { g_hudOpaque = on; }
 void SetHudQuad(bool on) { g_hudQuad = on; Log("XR HUD in Panel picture: %s", on ? "its own quad layer" : "drawn into each eye's stage image"); }
 
 static void PlaceMenu(const MenuSnapshot& m) {

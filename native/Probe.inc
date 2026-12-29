@@ -16,8 +16,8 @@ static void *kWmMenu, *kWmData, *kVcc, *kVidCtl, *kUiMgr, *kMaterial;
 static void* fUiInst;
 static int oUiVcc = -1, oVccImage = -1, oVccWait = -1, oWmdCams = -1, oWmdCamObjs = -1, oVcPlayer = -1, oVcApplyScene = -1, oVcDisplay = -1, oVcAlpha = -1;
 static MethodInfo *mGetEnabled, *mCompGo, *mGoActive, *mCamOrtho, *mGraphicCanvas, *mMatForRender, *mGraphicMat, *mMatHas, *mMatGetF,
-    *mRawTex, *mRawGetUv, *mRawSetUv, *mRootCanvas, *mInParent, *mVpPlaying, *mVpUrl, *mVpClip, *mVpMode, *mVpCam, *mVpTex;
-static Il2CppObject* g_sInverseY;
+    *mRawTex, *mRawGetUv, *mRawSetUv, *mMatSetF, *mGraphicColor, *mRootCanvas, *mInParent, *mVpPlaying, *mVpUrl, *mVpClip, *mVpMode, *mVpCam, *mVpTex;
+static Il2CppObject *g_sInverseY, *g_sEnableAlpha;
 static bool g_camOk = false, g_mapOk = false, g_vidOk = false, g_vcOk = false;
 
 static MethodInfo* OptM(void* k, const char* kn, const char* name, int argc, const char* types = nullptr) {
@@ -75,7 +75,10 @@ static void Setup() {
     kMaterial = FindClass("UnityEngine", "Material");
     mMatHas = OptM(kMaterial, "Material", "HasProperty", 1, "System.String");
     mMatGetF = OptM(kMaterial, "Material", "GetFloat", 1, "System.String");
+    mMatSetF = OptM(kMaterial, "Material", "SetFloat", 2, "System.String,System.Single");
+    mGraphicColor = OptM(kGraphic, "Graphic", "get_color", 0);
     g_sInverseY = Keep(il2cpp_string_new("_InverseY"));
+    g_sEnableAlpha = Keep(il2cpp_string_new("_EnableAlpha"));
     g_vidOk = fUiInst && oUiVcc >= 0 && oVccImage >= 0 && mCompGo && mGoActive && mGetEnabled && mGraphicCanvas && mRawGetUv && mRawTex;
 
     // VideoController / VideoPlayer
@@ -190,9 +193,11 @@ static void Map() {
 }
 
 // ---------------------------------------------------------------- 3. UI videos (VideoCanvasController) and the flip test
-struct VidState { int active; Il2CppObject* root; int mode; Rect uv; int hasInv; float inv; Il2CppObject* tex; int w, h; int wait; };
+struct VidState { int active; Il2CppObject* root; int mode; Rect uv; int hasInv; float inv; Il2CppObject* tex; int w, h; int wait; Il2CppObject* cam; };
 static VidState g_vid{-1};
 static Il2CppObject* g_flipImg = nullptr; static Rect g_flipOrig{0, 0, 1, 1};
+static Il2CppObject* g_invMat = nullptr;  // video material whose _InverseY the fix set to 1 (game wrote 0)
+static bool g_opaqueOn = false;
 static Il2CppObject* UiManager() { Il2CppObject* o = nullptr; if (fUiInst) il2cpp_field_static_get_value(fUiInst, &o); return o; }
 static int TexDim(Il2CppObject* t, const char* which) {
     if (!t) return 0;
@@ -202,8 +207,19 @@ static int TexDim(Il2CppObject* t, const char* which) {
 static void Restore(const char* why) {
     if (!g_flipImg) return;
     if (Alive(g_flipImg) && mRawSetUv) { P<void (*)(Il2CppObject*, Rect, MethodInfo*)>(mRawSetUv)(g_flipImg, g_flipOrig, mRawSetUv);
-        Log("VIDEOFLIP picture put back (uvRect %.2f %.2f %.2f %.2f): %s", g_flipOrig.x, g_flipOrig.y, g_flipOrig.w, g_flipOrig.h, why); }
+        Log("VIDEOFIX uvRect put back (%.2f %.2f %.2f %.2f): %s", g_flipOrig.x, g_flipOrig.y, g_flipOrig.w, g_flipOrig.h, why); }
     g_flipImg = nullptr;
+}
+static void SetInv(Il2CppObject* mat, float v) { P<void (*)(Il2CppObject*, Il2CppObject*, float, MethodInfo*)>(mMatSetF)(mat, g_sInverseY, v, mMatSetF); }
+static void RestoreInv(const char* why) {
+    if (!g_invMat) return;
+    if (Alive(g_invMat)) { SetInv(g_invMat, 0.0f); Log("VIDEOFIX _InverseY put back to 0 on '%s': %s", Name(g_invMat).c_str(), why); }
+    g_invMat = nullptr;
+}
+static void SetOpaque(bool on, const char* why) {
+    if (on == g_opaqueOn) return;
+    g_opaqueOn = on; lcxr::SetHudOpaque(on);
+    Log("VIDEOFIX HUD layer %s: %s", on ? "OPAQUE (covers the stage, no see-through)" : "normal (see-through where the HUD is clear)", why);
 }
 static void Video() {
     if (!g_vidOk) return;
@@ -228,6 +244,7 @@ static void Video() {
         if (s.tex && !Alive(s.tex)) s.tex = nullptr;
         if (s.tex && (s.tex != g_vid.tex)) { s.w = TexDim(s.tex, "get_width"); s.h = TexDim(s.tex, "get_height"); } else { s.w = g_vid.w; s.h = g_vid.h; }
         s.wait = oVccWait >= 0 ? Fld<int>(vcc, oVccWait) : -1;
+        s.cam = (s.root && Alive(s.root)) ? GetObj(mCanvasGetCam, s.root) : nullptr;
     } else s.active = -1;
     bool changed = s.active != g_vid.active || s.root != g_vid.root || s.mode != g_vid.mode || memcmp(&s.uv, &g_vid.uv, sizeof(Rect)) != 0 ||
                    s.hasInv != g_vid.hasInv || s.inv != g_vid.inv || s.tex != g_vid.tex || s.wait != g_vid.wait;
@@ -236,6 +253,10 @@ static void Video() {
         else {
             Il2CppObject* wc = (s.root && Alive(s.root)) ? GetObj(mCanvasGetCam, s.root) : nullptr;
             Il2CppObject* baseMat = mGraphicMat ? GetObj(mGraphicMat, img) : nullptr;
+            float ea = (mat && Alive(mat) && mMatHas && mMatGetF && P<bool (*)(Il2CppObject*, Il2CppObject*, MethodInfo*)>(mMatHas)(mat, g_sEnableAlpha, mMatHas))
+                ? P<float (*)(Il2CppObject*, Il2CppObject*, MethodInfo*)>(mMatGetF)(mat, g_sEnableAlpha, mMatGetF) : -1;
+            Color col = mGraphicColor ? P<Color (*)(Il2CppObject*, MethodInfo*)>(mGraphicColor)(img, mGraphicColor) : Color{-1, -1, -1, -1};
+            Log("VIDEOPROBE video image colour %.2f %.2f %.2f alpha %.2f, material _EnableAlpha %.2f (-1 = none)", col.r, col.g, col.b, col.a, ea);
             Log("VIDEOPROBE VideoCanvasController image '%s': active %d, display space %s (_InverseY %s %.2f on material '%s'%s), root canvas '%s' render mode %d worldCamera %s%s, uvRect %.2f %.2f %.2f %.2f, texture %s %dx%d, videos to wait %d",
                 Name(img).c_str(), s.active, s.hasInv == 1 ? (s.inv > 0.5f ? "World (game flips Y)" : "UI (no flip)") : "unknown",
                 s.hasInv == 1 ? "present" : s.hasInv == 0 ? "MISSING" : "unread", s.inv, mat ? Name(mat).c_str() : "none",
@@ -245,16 +266,29 @@ static void Video() {
         }
     }
     g_vid = s;
-    // Flip test: only for the UI display space (_InverseY 0), only while on; put back as soon as it no longer applies.
-    bool want = g_set.flipUiVideos && img && s.active == 1 && s.hasInv == 1 && s.inv < 0.5f && mRawSetUv;
-    if (!want) { Restore(!g_set.flipUiVideos ? "Flip UI videos is Off" : !img || s.active != 1 ? "video not shown" : "not in UI display space"); return; }
+    // Build 15 fix. The game flips a UI video itself (_InverseY 1) when a camera draws it (World display space) and not
+    // when it is drawn as a Screen Space Overlay (UI space, _InverseY 0). In VR the mod moves that overlay canvas onto
+    // its HUD camera, so the picture is drawn by a camera but keeps the overlay setting: upside down. Mode 1 does what
+    // the game does for camera-drawn video (sets _InverseY to 1), mode 2 flips the RawImage's uvRect instead.
+    bool onHud = img && s.active == 1 && s.cam && s.cam == g_hudCam;
+    bool uiSpace = onHud && s.hasInv == 1 && (s.inv < 0.5f || (g_invMat && g_invMat == mat));
+    if (!(onHud && g_set.videoFix == 1 && mMatSetF && mat)) RestoreInv(!onHud ? "video not shown on the HUD camera" : "video fix not 1");
+    else if (g_invMat && g_invMat != mat) RestoreInv("another material");
+    if (onHud && g_set.videoFix == 1 && mMatSetF && mat && uiSpace && s.inv < 0.5f) {
+        static int sets = 0;
+        SetInv(mat, 1.0f); g_invMat = mat; g_vid.inv = 1.0f;
+        if (sets++ < 20) Log("VIDEOFIX _InverseY set to 1 on '%s' (the game's own flip for camera-drawn video): video drawn by the HUD camera", Name(mat).c_str());
+    }
+    SetOpaque(onHud && g_set.videoOpaque != 0, !onHud ? "no video on the HUD camera" : g_set.videoOpaque ? "story video shown" : "video opaque off");
+    bool want = onHud && g_set.videoFix == 2 && s.hasInv == 1 && s.inv < 0.5f && mRawSetUv;
+    if (!want) { Restore(g_set.videoFix != 2 ? "video fix not 2" : "video not shown on the HUD camera"); return; }
     if (g_flipImg && g_flipImg != img) Restore("another image");
     if (g_flipImg == img && s.uv.h < 0) return;  // still flipped
     if (s.uv.h > 0) g_flipOrig = s.uv;
     Rect f{g_flipOrig.x, g_flipOrig.y + g_flipOrig.h, g_flipOrig.w, -g_flipOrig.h};
     P<void (*)(Il2CppObject*, Rect, MethodInfo*)>(mRawSetUv)(img, f, mRawSetUv);
     g_flipImg = img;
-    Log("VIDEOFLIP UI video picture flipped upside down on purpose (Flip UI videos On): uvRect %.2f %.2f %.2f %.2f -> %.2f %.2f %.2f %.2f",
+    Log("VIDEOFIX uvRect flipped (video fix 2): %.2f %.2f %.2f %.2f -> %.2f %.2f %.2f %.2f",
         g_flipOrig.x, g_flipOrig.y, g_flipOrig.w, g_flipOrig.h, f.x, f.y, f.w, f.h);
 }
 
@@ -291,7 +325,7 @@ static void Players() {
 static void Tick(int framesSeen) {
     bool slow = (framesSeen % 36) == 0;
     if (slow) { Map(); Players(); }
-    if (slow || g_set.flipUiVideos || g_flipImg) Video();
+    if (slow || g_set.videoFix || g_set.videoOpaque || g_flipImg || g_invMat) Video();
 }
 
 }  // namespace probe

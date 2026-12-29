@@ -28,8 +28,8 @@
 #include "MinHook.h"
 #include "../xr/LcXR.h"
 
-#define MOD_VERSION "1.0.1"
-#define MOD_BUILD 13
+#define MOD_VERSION "1.0.2"
+#define MOD_BUILD 16
 
 // ---------------------------------------------------------------- log
 static std::wstring g_gameDir;
@@ -77,7 +77,8 @@ struct Settings {
     float edgeDepth = 2.0f;
     int labStartVr = 1;         // lab: [Lab] StartVR=0 starts flat (VR waits for the command "vr 1")
     int mapFix = 1;             // build 12: map picture in VR (0 Off, 1 On; lab 2 map camera, 3 HUD mask), menu PICTURE tab
-    int flipUiVideos = 0;       // probe1 (2026-11-29): test for upside-down hand-drawn cutscenes, off by default (menu PICTURE tab)
+    int videoFix = 1;           // build 15: story videos (UI video canvas) the right way up in VR: 0 off, 1 the game's own _InverseY flip, 2 uvRect flip (lab)
+    int videoOpaque = 1;        // build 15: while a story video is shown, the HUD layer covers the stage fully (no see-through): 0 off, 1 on
 };
 static const Settings kDefaults;
 static Settings g_set;
@@ -111,7 +112,8 @@ static void LoadSettings() {
     g_set.edgeFade = 0;  // the fade is no longer a setting
     g_set.edgeMask = (int)IniF(L"Stage", L"EdgeMask", 1);
     g_set.edgeDepth = IniF(L"Stage", L"EdgeDepth", 2.0f);
-    g_set.flipUiVideos = (int)IniF(L"VR", L"FlipUIVideos", 0);
+    g_set.videoFix = (int)IniF(L"VR", L"VideoFix", 1);
+    g_set.videoOpaque = (int)IniF(L"VR", L"VideoOpaque", 1);
     g_set.mapFix = (int)IniF(L"VR", L"MapFix", 1);
 }
 static void SaveSettings() {
@@ -120,7 +122,7 @@ static void SaveSettings() {
     IniW(L"Menu", L"Size", g_set.menuSize); IniW(L"Menu", L"Height", g_set.menuHeight); IniW(L"Menu", L"Distance", g_set.menuDistance);
     IniW(L"Stage", L"CutscenePlane", (float)g_set.planeSource); IniW(L"Stage", L"CutsceneDepth", g_set.cutsceneDepth); IniW(L"Stage", L"PlaneSmoothing", g_set.smoothSec);
     IniW(L"Stage", L"EdgeMask", (float)g_set.edgeMask); IniW(L"Stage", L"EdgeDepth", g_set.edgeDepth);
-    IniW(L"VR", L"FlipUIVideos", (float)g_set.flipUiVideos);
+    IniW(L"VR", L"VideoFix", (float)g_set.videoFix); IniW(L"VR", L"VideoOpaque", (float)g_set.videoOpaque);
     IniW(L"VR", L"MapFix", (float)g_set.mapFix);
 }
 
@@ -427,6 +429,7 @@ static float g_gameplayDist = 0, g_smoothDist = 0;
 
 
 #include "MenuUI.inc"
+#include "DualSense.inc"
 #include "Menu.inc"
 
 // ---------------------------------------------------------------- the game's pacing: VSync, frame limit, physics step
@@ -670,7 +673,9 @@ static void PollCommands() {
         else if (c == "uilist") rtdump::UiList();
         else if (c == "mapscan") probe::Map();
         else if (c == "mapfix") { ls >> g_set.mapFix; Log("CMD map fix %d", g_set.mapFix); }
-        else if (c == "flipvideo") { ls >> g_set.flipUiVideos; Log("CMD flip UI videos %d", g_set.flipUiVideos); }
+        else if (c == "videofix") { ls >> g_set.videoFix; Log("CMD video fix %d", g_set.videoFix); }
+        else if (c == "videoopaque") { ls >> g_set.videoOpaque; Log("CMD video opaque %d", g_set.videoOpaque); }
+        else if (c == "ds") ds::Lab(ls);
         else if (c == "key") { int vk; ls >> std::hex >> vk; menu::g_labKey = vk; menu::g_labKeyUntil = Now() + 0.15; }
         else Log("CMD unknown");
     }
@@ -1278,7 +1283,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         g_log = _wfopen((g_gameDir + L"LostCrownVR.log").c_str(), L"w");
         LoadSettings(); SaveSettings(); if (g_set.labCommands && !g_set.labStartVr) g_vrOn = false;
         Log("LostCrownVR %s (build %d), built " __DATE__ " " __TIME__, MOD_VERSION, MOD_BUILD);
-        Log("SETTINGS flip UI videos %s (probe1 test)", g_set.flipUiVideos ? "ON" : "off");
+        Log("SETTINGS video fix %d (0 off, 1 game's _InverseY flip, 2 uvRect flip), video opaque %d", g_set.videoFix, g_set.videoOpaque);
         Log("SETTINGS map fix %d (0 off, 1 on; lab 2 map camera, 3 HUD mask)", g_set.mapFix);
         Log("SETTINGS cutscene plane %d, cutscene depth %.2f, plane smoothing %.2f s", g_set.planeSource, g_set.cutsceneDepth, g_set.smoothSec);
         Log("SETTINGS stage %.2f m wide at %.2f m, depth %.2f, resolution %.2f, picture %d, eye span last run %.3f, menu %.2f / %+.2f m / %.2f m, lab commands %s",
@@ -1287,6 +1292,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         lcxr::SetLogger(&Log);
         AddVectoredExceptionHandler(0, CrashHandler);
         CloseHandle(CreateThread(nullptr, 0, InitThread, nullptr, 0, nullptr));
+        ds::Start();
     }
     return TRUE;
 }

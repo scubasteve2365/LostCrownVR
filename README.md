@@ -14,7 +14,8 @@ True stereo VR for Prince of Persia: The Lost Crown. Both eyes are drawn from th
 - A PC VR headset with an OpenXR runtime. Two have been tested:
   - SteamVR, set as your OpenXR runtime (SteamVR settings, OpenXR)
   - Virtual Desktop's VDXR, for headsets like the Meta Quest 3
-- A gamepad (Xbox type; PlayStation pads through Steam Input)
+- A gamepad: an Xbox type pad, or a PS5 DualSense
+  - **PS5 DualSense: support added, but not tested with a real controller.** If the mod menu doesn't open, press Insert on the keyboard, and please open an issue with your mod log (`LostCrownVR.log` in the game folder) and whether you use USB or Bluetooth.
 
 ## Install
 
@@ -32,7 +33,7 @@ If the game stays flat, open the menu (hold both sticks, or press Insert). It te
 
 ## Settings
 
-Hold both sticks in for half a second to open the menu in the headset, or press Insert on the keyboard. The game pauses and gets no input while it is open. LB and RB (Page Up and Page Down) switch tabs, up and down choose a setting, left and right change it, A (Enter) selects and B (Esc) closes. Every row shows a short explanation at the bottom of the menu. The menu is drawn in the game's own font and menu art, loaded from the game while it runs.
+Hold both sticks in for half a second to open the menu in the headset, or press Insert on the keyboard. The game pauses and gets no input while it is open. LB and RB (Page Up and Page Down) switch tabs, up and down choose a setting, left and right change it, A (Enter) selects and B (Esc) closes. On a DualSense that is L1 and R1, Cross and Circle, and the menu shows those names. Every row shows a short explanation at the bottom of the menu. The menu is drawn in the game's own font and menu art, loaded from the game while it runs.
 
 ### Stage
 
